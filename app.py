@@ -96,10 +96,7 @@ supabase: Client = create_client(supa_url, supa_key)
 
 # 2. Styling
 CSS = """<style>
-@import url('https://googleapis.com');
-html, body, [class*="css"] {font-family: 'Inter', sans-serif;}
 #MainMenu, footer {visibility: hidden;}
-header {background: transparent !important;}
 .stApp {background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 60%, #05070D 100%);}
 [data-testid="stSidebar"] {background: linear-gradient(180deg, #0B0F19 0%, #111827 100%); border-right: 1px solid rgba(139, 92, 246, 0.2);}
 .login-box {background: rgba(17, 24, 39, 0.85); border: 1px solid rgba(139, 92, 246, 0.4); border-radius: 24px; padding: 2.2rem 1.8rem; text-align: center; box-shadow: 0 20px 45px rgba(139, 92, 246, 0.2); margin: 2rem 0 1.2rem 0;}
@@ -140,7 +137,7 @@ if not st.session_state.authenticated:
             st.rerun()
     st.stop()
 
-# 4. Sidebar
+# 4. Sidebar (Flat st.sidebar calls — impossible to trap main page!)
 user = st.session_state.current_user
 PRESETS = {
     "⚡ Jarvis (Smart & Concise)": "You are Jarvis, a friendly, witty, and concise AI assistant.",
@@ -157,19 +154,25 @@ VOICES = {
     "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
 }
 
-with st.sidebar:
-    st.markdown(f'<div class="sb-card"><div style="font-size:0.7rem;color:#94A3B8">WORKSPACE MEMBER</div><div style="font-size:1.1rem;font-weight:700;color:#F8FAFC;margin-top:3px">👤 {user.capitalize()} <span style="font-size:0.75rem;color:#34D399;margin-left:6px">● Active</span></div></div>', unsafe_allow_html=True)
-    if st.button("🚪 Sign Out"):
-        st.session_state.authenticated = False
-        st.session_state.current_user = ""
-        st.session_state.messages = []
-        st.rerun()
-    st.markdown('<div class="sb-label">🧠 Assistant Persona</div>', unsafe_allow_html=True)
-    preset = st.selectbox("Persona:", list(PRESETS.keys()), label_visibility="collapsed")
-    personality = st.text_area("Instructions:", value=PRESETS[preset], height=75, label_visibility="collapsed")
-    st.markdown('<div class="sb-label">🔊 Voice Engine</div>', unsafe_allow_html=True)
-    voice_reply = st.checkbox("Speak AI Replies Aloud", value=False)
-    voice = VOICES.get(st.selectbox("Voice:", list(VOICES.keys()), label_visibility="collapsed"), "en-GB-RyanNeural")
-    st.markdown('<div class="sb-label">📎 Attach File / Image</div>', unsafe_allow_html=True)
-    uploaded_file = st.file_uploader("Upload:", type=["pdf", "txt", "png", "jpg", "jpeg"], label_visibility="collapsed")
-    st.markdown('<div class="sb-label">🧹 Session Tools</div>', unsafe_allow_html=True)
+st.sidebar.markdown(f'<div class="sb-card"><div style="font-size:0.7rem;color:#94A3B8">WORKSPACE MEMBER</div><div style="font-size:1.1rem;font-weight:700;color:#F8FAFC;margin-top:3px">👤 {user.capitalize()} <span style="font-size:0.75rem;color:#34D399;margin-left:6px">● Active</span></div></div>', unsafe_allow_html=True)
+if st.sidebar.button("🚪 Sign Out"):
+    st.session_state.authenticated = False
+    st.session_state.current_user = ""
+    st.session_state.messages = []
+    st.rerun()
+
+st.sidebar.markdown('<div class="sb-label">🧠 Assistant Persona</div>', unsafe_allow_html=True)
+preset = st.sidebar.selectbox("Persona:", list(PRESETS.keys()), label_visibility="collapsed")
+personality = st.sidebar.text_area("Instructions:", value=PRESETS[preset], height=75, label_visibility="collapsed")
+
+st.sidebar.markdown('<div class="sb-label">🔊 Voice Engine</div>', unsafe_allow_html=True)
+voice_reply = st.sidebar.checkbox("Speak AI Replies Aloud", value=False)
+voice = VOICES.get(st.sidebar.selectbox("Voice:", list(VOICES.keys()), label_visibility="collapsed"), "en-GB-RyanNeural")
+
+st.sidebar.markdown('<div class="sb-label">📎 Attach File / Image</div>', unsafe_allow_html=True)
+uploaded_file = st.sidebar.file_uploader("Upload:", type=["pdf", "txt", "png", "jpg", "jpeg"], label_visibility="collapsed")
+
+st.sidebar.markdown('<div class="sb-label">🧹 Session Tools</div>', unsafe_allow_html=True)
+if st.sidebar.button("🗑️ Clear Chat History"):
+    supabase.table("chat_history").delete().eq("session_id", user).execute()
+    st.session_state.messages = []
