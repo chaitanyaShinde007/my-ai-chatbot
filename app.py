@@ -33,65 +33,6 @@ def get_ai_reply(client, full_contents, system_prompt, placeholder):
     placeholder.markdown(full_response)
     return full_response
 
-def process_chat_submission(prompt, client, current_user, personality, voice_reply, selected_voice):
-    user_text = (prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")) or ""
-    user_audio = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
-    user_files = (prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])) or []
-
-    display_parts = []
-    current_turn_parts = []
-
-    for f in user_files:
-        current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
-        display_parts.append(f"📎 *[Attached: {f.name}]*")
-
-    if user_audio is not None:
-        current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
-        display_parts.append("🎙️ *[Voice message]*")
-        if not user_text:
-            current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
-
-    if user_text.strip():
-        current_turn_parts.append(types.Part.from_text(text=user_text))
-        display_parts.append(user_text)
-
-    if not current_turn_parts:
-        return
-
-    display_text = "\n\n".join(display_parts)
-    full_contents = [
-        types.Content(
-            role=("user" if m["role"] == "user" else "model"),
-            parts=[types.Part.from_text(text=str(m["content"]))],
-        )
-        for m in st.session_state.messages
-        if m.get("content")
-    ]
-    full_contents.append(types.Content(role="user", parts=current_turn_parts))
-
-    st.session_state.messages.append({"role": "user", "content": display_text})
-    save_message_to_db(current_user, "user", display_text)
-    log_user_activity(current_user, "Sent a message")
-
-    with st.chat_message("user", avatar="🧑‍💻"):
-        st.markdown(display_text)
-        for f in user_files:
-            if f.type.startswith("image/"):
-                st.image(f, width=250)
-
-    with st.chat_message("assistant", avatar="✨"):
-        placeholder = st.empty()
-        active_personality = personality + (
-            " Keep your reply concise (2 to 3 short sentences) so it sounds natural when spoken aloud."
-            if voice_reply else ""
-        )
-        full_response = get_ai_reply(client, full_contents, active_personality, placeholder)
-        if voice_reply and full_response.strip():
-            audio_data = asyncio.run(generate_voice(full_response, selected_voice))
-            st.audio(audio_data, format="audio/mp3", autoplay=True)
-        st.session_state.messages.append({"role": "assistant", "content": full_response})
-        save_message_to_db(current_user, "assistant", full_response)
-
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
 st.session_state.setdefault("authenticated", False)
@@ -231,18 +172,18 @@ if not st.session_state.authenticated:
 current_user = st.session_state.current_user
 
 VOICES = {
-    "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
-    "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
-    "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
-    "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
-    "🇺🇸 Jenny (US Female)": "en-US-JennyNeural",
-    "🇺🇸 Guy (US Male)": "en-US-GuyNeural",
-    "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
-    "🇮🇳 Madhur (Hindi Male)": "hi-IN-MadhurNeural",
+    "Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
+    "Sonia (British Female)": "en-GB-SoniaNeural",
+    "Neerja (Indian Female)": "en-IN-NeerjaNeural",
+    "Prabhat (Indian Male)": "en-IN-PrabhatNeural",
+    "Jenny (US Female)": "en-US-JennyNeural",
+    "Guy (US Male)": "en-US-GuyNeural",
+    "Swara (Hindi Female)": "hi-IN-SwaraNeural",
+    "Madhur (Hindi Male)": "hi-IN-MadhurNeural",
 }
 
 with st.sidebar:
-    st.markdown(f"### 👤 Logged in as: `{current_user}`")
+    st.markdown(f"### 👤 User: `{current_user}`")
     if st.button("🚪 Logout"):
         log_user_activity(current_user, "Logged out")
         st.session_state.authenticated = False
@@ -252,5 +193,71 @@ with st.sidebar:
 
     st.divider()
     st.markdown("### ⚙️ AI Behavior")
-    personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=90)
+    personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=80)
+    voice_reply = st.checkbox("🔊 Speak AI Replies", value=False)
+    voice_choice = st.selectbox("🗣️ Bot Voice:", list(VOICES.keys()))
+    selected_voice = VOICES.get(voice_choice, "en-GB-RyanNeural")
 
+    st.divider()
+    st.markdown("### 📎 Attach File")
+    uploaded_file = st.file_uploader("PDF, TXT, or Image", type=["pdf", "txt", "png", "jpg", "jpeg"])
+
+    st.divider()
+    if st.button("🗑️ Clear My Chat History"):
+        clear_db_history(current_user)
+        st.session_state.messages = []
+        st.rerun()
+
+    if current_user == "chaitanya":
+        st.divider()
+        with st.expander("📊 Admin: Who Used Jarvis?"):
+            try:
+                logs_res = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
+                if logs_res.data:
+                    st.dataframe(logs_res.data, use_container_width=True)
+                else:
+                    st.caption("No login logs yet.")
+            except Exception as e:
+                st.caption(f"Log error: {e}")
+
+        with st.expander("💬 Admin: View All User Chats"):
+            try:
+                all_chats = supabase.table("chat_history").select("session_id, role, content, created_at").order("id", desc=True).limit(30).execute()
+                if all_chats.data:
+                    st.dataframe(all_chats.data, use_container_width=True)
+                else:
+                    st.caption("No chat history found.")
+            except Exception as e:
+                st.caption(f"Chat log error: {e}")
+
+# 6. Top Branded Header & Saved Messages
+st.markdown(
+    f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Private Workspace • User: <b>{current_user}</b></span></div>',
+    unsafe_allow_html=True,
+)
+
+if not st.session_state.messages:
+    st.info(f"👋 Welcome **{current_user}**! Type your message below or record a voice note.")
+
+for message in st.session_state.messages:
+    avatar_icon = "🧑‍💻" if message["role"] == "user" else "✨"
+    with st.chat_message(message["role"], avatar=avatar_icon):
+        st.markdown(message["content"])
+
+# 7. Chat Input & Voice Recorder
+audio_prompt = st.audio_input("🎙️ Record voice message (optional)")
+text_prompt = st.chat_input("Message Jarvis...")
+
+user_triggered = False
+display_text = ""
+current_turn_parts = []
+
+if text_prompt:
+    user_triggered = True
+    display_text = text_prompt
+    if uploaded_file is not None:
+        current_turn_parts.append(types.Part.from_bytes(data=uploaded_file.getvalue(), mime_type=uploaded_file.type))
+        display_text = f"📎 *[Attached: {uploaded_file.name}]*\n\n{text_prompt}"
+    current_turn_parts.append(types.Part.from_text(text=text_prompt))
+
+elif audio_prompt is not None:
