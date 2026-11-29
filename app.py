@@ -23,7 +23,7 @@ if not st.session_state.authenticated:
     st.markdown('<div class="login-box"><div style="font-size:2.5rem">⚡</div><h1 class="grad-text" style="font-size:2rem">Jarvis AI</h1><p style="color:#94A3B8">Private Multimodal & Voice Workspace</p></div>', unsafe_allow_html=True)
     u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
     p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
-        if st.button("Launch Workspace →"):
+    if st.button("Launch Workspace →"):
         user_clean = u_in.strip().lower()
         if not user_clean:
             st.error("⚠️ Please enter a username.")
@@ -43,7 +43,7 @@ if not st.session_state.authenticated:
             except Exception:
                 pass
             st.rerun()
-
+    st.stop()
 
 # Sidebar Controls
 user = st.session_state.current_user
