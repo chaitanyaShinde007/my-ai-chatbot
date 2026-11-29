@@ -7,7 +7,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
-# --- Top-Level Helper Functions ---
+# --- Top-Level Helper Functions (Shallow 4-space indentation) ---
 async def generate_voice(text, voice):
     clean_text = re.sub(r"[*#`>_~]", "", text).strip()
     if len(clean_text) > 600:
@@ -32,6 +32,65 @@ def get_ai_reply(client, full_contents, system_prompt, placeholder):
             placeholder.markdown(full_response + "▌")
     placeholder.markdown(full_response)
     return full_response
+
+def process_chat_submission(prompt, client, current_user, personality, voice_reply, selected_voice):
+    user_text = (prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")) or ""
+    user_audio = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
+    user_files = (prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])) or []
+
+    display_parts = []
+    current_turn_parts = []
+
+    for f in user_files:
+        current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
+        display_parts.append(f"📎 *[Attached: {f.name}]*")
+
+    if user_audio is not None:
+        current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
+        display_parts.append("🎙️ *[Voice message]*")
+        if not user_text:
+            current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
+
+    if user_text.strip():
+        current_turn_parts.append(types.Part.from_text(text=user_text))
+        display_parts.append(user_text)
+
+    if not current_turn_parts:
+        return
+
+    display_text = "\n\n".join(display_parts)
+    full_contents = [
+        types.Content(
+            role=("user" if m["role"] == "user" else "model"),
+            parts=[types.Part.from_text(text=str(m["content"]))],
+        )
+        for m in st.session_state.messages
+        if m.get("content")
+    ]
+    full_contents.append(types.Content(role="user", parts=current_turn_parts))
+
+    st.session_state.messages.append({"role": "user", "content": display_text})
+    save_message_to_db(current_user, "user", display_text)
+    log_user_activity(current_user, "Sent a message")
+
+    with st.chat_message("user", avatar="🧑‍💻"):
+        st.markdown(display_text)
+        for f in user_files:
+            if f.type.startswith("image/"):
+                st.image(f, width=250)
+
+    with st.chat_message("assistant", avatar="✨"):
+        placeholder = st.empty()
+        active_personality = personality + (
+            " Keep your reply concise (2 to 3 short sentences) so it sounds natural when spoken aloud."
+            if voice_reply else ""
+        )
+        full_response = get_ai_reply(client, full_contents, active_personality, placeholder)
+        if voice_reply and full_response.strip():
+            audio_data = asyncio.run(generate_voice(full_response, selected_voice))
+            st.audio(audio_data, format="audio/mp3", autoplay=True)
+        st.session_state.messages.append({"role": "assistant", "content": full_response})
+        save_message_to_db(current_user, "assistant", full_response)
 
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
@@ -194,68 +253,3 @@ with st.sidebar:
     st.divider()
     st.markdown("### ⚙️ AI Behavior")
     personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=90)
-    voice_reply = st.toggle("🔊 Speak AI Replies", value=False)
-    selected_voice = VOICES[st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))]
-
-    st.divider()
-    if st.button("🗑️ Clear My Chat History"):
-        clear_db_history(current_user)
-        st.session_state.messages = []
-        st.rerun()
-
-    if current_user == "chaitanya":
-        st.divider()
-        with st.expander("📊 Admin: Who Used Jarvis?"):
-            try:
-                logs_res = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
-                if logs_res.data:
-                    st.dataframe(logs_res.data, use_container_width=True)
-                else:
-                    st.caption("No login logs yet.")
-            except Exception as e:
-                st.caption(f"Log error: {e}")
-
-# 6. Top Branded Header & Saved Messages
-st.markdown(
-    f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Private Workspace • User: <b>{current_user}</b></span></div>',
-    unsafe_allow_html=True,
-)
-
-if not st.session_state.messages:
-    st.info(f"👋 Welcome **{current_user}**! Your conversation here is completely private to your account.")
-
-for message in st.session_state.messages:
-    avatar_icon = "🧑‍💻" if message["role"] == "user" else "✨"
-    with st.chat_message(message["role"], avatar=avatar_icon):
-        st.markdown(message["content"])
-
-# 7. Unified Chat Bar & Reply Handler
-prompt = st.chat_input(
-    "Message Jarvis or click the mic to speak...",
-    accept_audio=True,
-    accept_file=True,
-    file_type=["pdf", "txt", "png", "jpg", "jpeg"],
-)
-
-if prompt:
-    try:
-        user_text = prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")
-        user_audio = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
-        user_files = prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])
-
-        user_text = user_text or ""
-        user_files = user_files or []
-        display_parts = []
-        current_turn_parts = []
-
-        for f in user_files:
-            current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
-            display_parts.append(f"📎 *[Attached: {f.name}]*")
-
-        if user_audio is not None:
-            current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
-            display_parts.append("🎙️ *[Voice message]*")
-            if not user_text:
-                current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
-
-        if user_text.strip():
