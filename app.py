@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
-# --- Top-Level Helper Functions (Clean 4-space indentation) ---
+# --- Top-Level Helper Functions ---
 async def generate_voice(text, voice):
     communicate = edge_tts.Communicate(text, voice)
     audio_bytes = b""
@@ -32,9 +32,46 @@ def get_ai_reply(client, full_contents, personality, placeholder):
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
 st.session_state.setdefault("authenticated", False)
+st.session_state.setdefault("current_user", "")
 st.session_state.setdefault("messages", [])
 
-# 2. Custom CSS Styling
+# 2. Connect to Supabase & Gemini
+api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
+raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
+supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
+supabase_url = raw_url.replace("/rest/v1", "").rstrip("/")
+app_password = str(st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))).strip()
+
+client = genai.Client(api_key=api_key)
+supabase: Client = create_client(supabase_url, supabase_key)
+
+def log_user_activity(username, action):
+    try:
+        supabase.table("user_logs").insert({"username": username, "action": action}).execute()
+    except Exception:
+        pass
+
+def load_messages_from_db(session_id):
+    try:
+        res = supabase.table("chat_history").select("role, content").eq("session_id", session_id).order("id", desc=False).execute()
+        return res.data if res.data else []
+    except Exception as e:
+        st.error(f"Database Connection Error: {e}")
+        return []
+
+def save_message_to_db(session_id, role, content):
+    try:
+        supabase.table("chat_history").insert({"session_id": session_id, "role": role, "content": content}).execute()
+    except Exception as e:
+        st.warning(f"Could not save message to DB: {e}")
+
+def clear_db_history(session_id):
+    try:
+        supabase.table("chat_history").delete().eq("session_id", session_id).execute()
+    except Exception as e:
+        st.warning(f"Could not clear DB history: {e}")
+
+# 3. Custom CSS Styling
 st.markdown(
     """
     <style>
@@ -46,11 +83,11 @@ st.markdown(
         backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 20px;
-        padding: 2.5rem 2rem;
+        padding: 2.2rem 1.8rem;
         text-align: center;
         box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
-        margin-top: 3rem;
-        margin-bottom: 1.5rem;
+        margin-top: 2rem;
+        margin-bottom: 1.2rem;
     }
     .login-card h1 {
         font-size: 2rem;
@@ -59,7 +96,7 @@ st.markdown(
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
     }
-    .login-card p {color: #94A3B8; font-size: 0.95rem; margin-bottom: 0;}
+    .login-card p {color: #94A3B8; font-size: 0.9rem; margin-bottom: 0;}
     [data-testid="stChatMessage"] {
         background-color: rgba(30, 41, 59, 0.65);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -95,9 +132,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 3. Styled Password Login Gate
-app_password = st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))
-
+# 4. Multi-User Login Gate (Username + Access Password)
 if not st.session_state.authenticated:
     col1, col2, col3 = st.columns(3)
     with col2:
@@ -106,50 +141,32 @@ if not st.session_state.authenticated:
             <div class="login-card">
                 <div style="font-size: 3rem; margin-bottom: 0.5rem;">✨</div>
                 <h1>Jarvis AI</h1>
-                <p>Private Intelligent Assistant • Enter password to continue</p>
+                <p>Enter your name & access password for your private workspace</p>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        pwd = st.text_input("Password", type="password", placeholder="Enter your access key...", label_visibility="collapsed")
-        if st.button("Unlock Workspace →"):
-            if pwd == app_password:
-                st.session_state.authenticated = True
-                st.rerun()
+        username_input = st.text_input("Your Name / Username", placeholder="e.g., chaitanya or rahul")
+        pwd_input = st.text_input("Access Password", type="password", placeholder="Enter workspace password...")
+
+        if st.button("Unlock Private Chat →"):
+            clean_user = username_input.strip().lower()
+            if not clean_user:
+                st.error("⚠️ Please enter your name or username.")
+            elif pwd_input != app_password:
+                log_user_activity(clean_user, "Failed login attempt")
+                st.error("❌ Incorrect access password.")
             else:
-                st.error("❌ Incorrect password. Please try again.")
+                st.session_state.authenticated = True
+                st.session_state.current_user = clean_user
+                st.session_state.messages = load_messages_from_db(clean_user)
+                log_user_activity(clean_user, "Logged in")
+                st.rerun()
     st.stop()
 
-# 4. Connect to Gemini & Supabase Database
-api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
-raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
-supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
-supabase_url = raw_url.replace("/rest/v1", "").rstrip("/")
+# 5. Sidebar Controls (Locked to Logged-In User + Admin Log Viewer)
+current_user = st.session_state.current_user
 
-client = genai.Client(api_key=api_key)
-supabase: Client = create_client(supabase_url, supabase_key)
-
-def load_messages_from_db(session_id):
-    try:
-        res = supabase.table("chat_history").select("role, content").eq("session_id", session_id).order("id", desc=False).execute()
-        return res.data if res.data else []
-    except Exception as e:
-        st.error(f"Database Connection Error: {e}")
-        return []
-
-def save_message_to_db(session_id, role, content):
-    try:
-        supabase.table("chat_history").insert({"session_id": session_id, "role": role, "content": content}).execute()
-    except Exception as e:
-        st.warning(f"Could not save message to DB: {e}")
-
-def clear_db_history(session_id):
-    try:
-        supabase.table("chat_history").delete().eq("session_id", session_id).execute()
-    except Exception as e:
-        st.warning(f"Could not clear DB history: {e}")
-
-# 5. Sidebar Controls
 VOICES = {
     "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
     "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
@@ -162,28 +179,47 @@ VOICES = {
 }
 
 with st.sidebar:
-    st.markdown("### ✨ Jarvis Workspace")
-    session_id = st.text_input("👤 Active Profile:", value="chaitanya_main")
+    st.markdown(f"### 👤 Logged in as: `{current_user}`")
+    if st.button("🚪 Logout"):
+        log_user_activity(current_user, "Logged out")
+        st.session_state.authenticated = False
+        st.session_state.current_user = ""
+        st.session_state.messages = []
+        st.rerun()
+
     st.divider()
     st.markdown("### ⚙️ AI Behavior")
     personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=90)
     voice_reply = st.toggle("🔊 Speak AI Replies", value=False)
     selected_voice = VOICES[st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))]
+
     st.divider()
-    if st.button("🗑️ Clear Conversation"):
-        clear_db_history(session_id)
+    if st.button("🗑️ Clear My Chat History"):
+        clear_db_history(current_user)
         st.session_state.messages = []
         st.rerun()
 
-# 6. Top Branded Header & History Load
-st.markdown(f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Connected to Cloud Memory • Profile: <b>{session_id}</b></span></div>', unsafe_allow_html=True)
+    # Admin-Only Usage Log Viewer (Only visible when you log in as 'chaitanya')
+    if current_user == "chaitanya":
+        st.divider()
+        with st.expander("📊 Admin: Who Used Jarvis?"):
+            try:
+                logs_res = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
+                if logs_res.data:
+                    st.dataframe(logs_res.data, use_container_width=True)
+                else:
+                    st.caption("No login logs yet.")
+            except Exception as e:
+                st.caption(f"Log error: {e}")
 
-if st.session_state.get("active_session") != session_id:
-    st.session_state.active_session = session_id
-    st.session_state.messages = load_messages_from_db(session_id)
+# 6. Top Branded Header & Chat History
+st.markdown(
+    f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Private Workspace • User: <b>{current_user}</b></span></div>',
+    unsafe_allow_html=True,
+)
 
 if not st.session_state.messages:
-    st.info("👋 Welcome! Type below, click 📎 to attach a PDF/image, or click 🎙️ in the chat bar to speak.")
+    st.info(f"👋 Welcome **{current_user}**! Your conversation here is completely private to your account.")
 
 for message in st.session_state.messages:
     avatar_icon = "🧑‍💻" if message["role"] == "user" else "✨"
@@ -225,25 +261,3 @@ if prompt:
             types.Content(role=("user" if m["role"] == "user" else "model"), parts=[types.Part.from_text(text=m["content"])])
             for m in st.session_state.messages
         ]
-        full_contents.append(types.Content(role="user", parts=current_turn_parts))
-
-        st.session_state.messages.append({"role": "user", "content": display_text})
-        save_message_to_db(session_id, "user", display_text)
-
-        with st.chat_message("user", avatar="🧑‍💻"):
-            st.markdown(display_text)
-            for f in user_files:
-                if f.type.startswith("image/"):
-                    st.image(f, width=250)
-
-        with st.chat_message("assistant", avatar="✨"):
-            placeholder = st.empty()
-            try:
-                full_response = get_ai_reply(client, full_contents, personality, placeholder)
-                if voice_reply and full_response.strip():
-                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
-                    st.audio(audio_data, format="audio/mp3", autoplay=True)
-                st.session_state.messages.append({"role": "assistant", "content": full_response})
-                save_message_to_db(session_id, "assistant", full_response)
-            except Exception as e:
-                st.error(f"Gemini API Error: {e}")
