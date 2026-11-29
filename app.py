@@ -25,15 +25,11 @@ def format_ist(records, col):
     df[col] = pd.to_datetime(df[col]).dt.tz_convert("Asia/Kolkata").dt.strftime("%d-%b %I:%M %p IST")
     return df
 
-def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt):
-    text_in = (prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")) or ""
-    audio_in = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
-    files_in = (prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])) or []
-
+def handle_turn(client, supabase, user, personality, voice_reply, voice, text_in, audio_in, file_in):
     parts, labels = [], []
-    for f in files_in:
-        parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
-        labels.append(f"📎 *[Attached: {f.name}]*")
+    if file_in is not None:
+        parts.append(types.Part.from_bytes(data=file_in.getvalue(), mime_type=file_in.type))
+        labels.append(f"📎 *[Attached: {file_in.name}]*")
     if audio_in is not None:
         parts.append(types.Part.from_bytes(data=audio_in.getvalue(), mime_type="audio/wav"))
         labels.append("🎙️ *[Voice message]*")
@@ -61,9 +57,8 @@ def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt)
 
     with st.chat_message("user", avatar="👤"):
         st.markdown(display_text)
-        for f in files_in:
-            if f.type.startswith("image/"):
-                st.image(f, width=260)
+        if file_in is not None and file_in.type.startswith("image/"):
+            st.image(file_in, width=260)
 
     with st.chat_message("assistant", avatar="⚡"):
         box = st.empty()
@@ -102,50 +97,45 @@ supabase: Client = create_client(supa_url, supa_key)
 
 # 2. Full End-to-End Obsidian & Neon Glass UI Styling
 CSS = """<style>
-@import url('https://googleapis.com');
-html, body, [class*="css"] {font-family: 'Inter', sans-serif;}
 #MainMenu, footer {visibility: hidden;}
-header {background: transparent !important;}
-.stApp {background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 55%, #05070D 100%);}
+.stApp {background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 60%, #05070D 100%);}
 [data-testid="stSidebar"] {background: linear-gradient(180deg, #0B0F19 0%, #111827 100%); border-right: 1px solid rgba(139, 92, 246, 0.2);}
-.login-box {background: rgba(17, 24, 39, 0.78); backdrop-filter: blur(16px); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 24px; padding: 2.4rem 2rem; text-align: center; box-shadow: 0 25px 50px -12px rgba(139, 92, 246, 0.22); margin: 2.5rem 0 1.2rem 0;}
+.login-box {background: rgba(17, 24, 39, 0.85); border: 1px solid rgba(139, 92, 246, 0.4); border-radius: 24px; padding: 2.2rem 1.8rem; text-align: center; box-shadow: 0 20px 45px rgba(139, 92, 246, 0.2); margin: 2rem 0 1.2rem 0;}
 .grad-text {background: linear-gradient(90deg, #A78BFA, #38BDF8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 700; margin: 0;}
-.top-nav {display: flex; justify-content: space-between; align-items: center; background: rgba(17, 24, 39, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem;}
-.pill {background: rgba(139, 92, 246, 0.18); border: 1px solid rgba(139, 92, 246, 0.4); color: #C4B5FD; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600;}
-[data-testid="stChatMessage"] {background: rgba(17, 24, 39, 0.72); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; padding: 1rem 1.2rem; margin-bottom: 0.85rem; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);}
-.sb-card {background: linear-gradient(135deg, rgba(139,92,246,0.15), rgba(56,189,248,0.08)); border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 0.8rem;}
+.top-nav {display: flex; justify-content: space-between; align-items: center; background: rgba(17, 24, 39, 0.78); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 16px; padding: 0.85rem 1.2rem; margin-bottom: 1.4rem;}
+.pill {background: rgba(139, 92, 246, 0.2); border: 1px solid rgba(139, 92, 246, 0.45); color: #C4B5FD; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600;}
+[data-testid="stChatMessage"] {background: rgba(17, 24, 39, 0.75); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 18px; padding: 1rem 1.2rem; margin-bottom: 0.85rem;}
+.sb-card {background: linear-gradient(135deg, rgba(139,92,246,0.18), rgba(56,189,248,0.1)); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 0.8rem;}
 .sb-label {font-size: 0.7rem; letter-spacing: 0.09em; text-transform: uppercase; color: #A78BFA; font-weight: 700; margin: 0.8rem 0 0.35rem 0;}
 .stButton > button {width: 100%; border-radius: 12px; background: linear-gradient(90deg, #7C3AED, #2563EB); color: white; border: none; font-weight: 600; padding: 0.55rem 1rem;}
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 
-# 3. Redesigned Login Screen
+# 3. Clean Centered Login Screen (No st.columns needed!)
 if not st.session_state.authenticated:
-    _, mid, _ = st.columns([1, 2.2, 1])
-    with mid:
-        st.markdown('<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div><h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1><p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>', unsafe_allow_html=True)
-        u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
-        p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
-        if st.button("Launch Workspace →"):
-            user_clean = u_in.strip().lower()
-            if not user_clean:
-                st.error("⚠️ Please enter a username.")
-            elif p_in != app_pwd:
-                try:
-                    supabase.table("user_logs").insert({"username": user_clean, "action": "Failed login"}).execute()
-                except Exception:
-                    pass
-                st.error("❌ Invalid access key.")
-            else:
-                st.session_state.authenticated = True
-                st.session_state.current_user = user_clean
-                res = supabase.table("chat_history").select("role, content").eq("session_id", user_clean).order("id", desc=False).execute()
-                st.session_state.messages = res.data if res.data else []
-                try:
-                    supabase.table("user_logs").insert({"username": user_clean, "action": "Logged in"}).execute()
-                except Exception:
-                    pass
-                st.rerun()
+    st.markdown('<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div><h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1><p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>', unsafe_allow_html=True)
+    u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
+    p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
+    if st.button("Launch Workspace →"):
+        user_clean = u_in.strip().lower()
+        if not user_clean:
+            st.error("⚠️ Please enter a username.")
+        elif p_in != app_pwd:
+            try:
+                supabase.table("user_logs").insert({"username": user_clean, "action": "Failed login"}).execute()
+            except Exception:
+                pass
+            st.error("❌ Invalid access key.")
+        else:
+            st.session_state.authenticated = True
+            st.session_state.current_user = user_clean
+            res = supabase.table("chat_history").select("role, content").eq("session_id", user_clean).order("id", desc=False).execute()
+            st.session_state.messages = res.data if res.data else []
+            try:
+                supabase.table("user_logs").insert({"username": user_clean, "action": "Logged in"}).execute()
+            except Exception:
+                pass
+            st.rerun()
     st.stop()
 
 # 4. Redesigned Sidebar Control Center
@@ -174,3 +164,13 @@ with st.sidebar:
         st.rerun()
 
     st.markdown('<div class="sb-label">🧠 Assistant Persona</div>', unsafe_allow_html=True)
+    preset = st.selectbox("Persona:", list(PRESETS.keys()), label_visibility="collapsed")
+    personality = st.text_area("Instructions:", value=PRESETS[preset], height=75, label_visibility="collapsed")
+
+    st.markdown('<div class="sb-label">🔊 Voice Engine</div>', unsafe_allow_html=True)
+    voice_reply = st.checkbox("Speak AI Replies Aloud", value=False)
+    voice = VOICES.get(st.selectbox("Voice:", list(VOICES.keys()), label_visibility="collapsed"), "en-GB-RyanNeural")
+
+    st.markdown('<div class="sb-label">📎 Attach File / Image</div>', unsafe_allow_html=True)
+    uploaded_file = st.file_uploader("Upload:", type=["pdf", "txt", "png", "jpg", "jpeg"], label_visibility="collapsed")
+
