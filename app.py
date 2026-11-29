@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import edge_tts
 import streamlit as st
 from google import genai
@@ -7,10 +8,7 @@ from google.genai import types
 from supabase import create_client, Client
 
 # --- Top-Level Helper Functions ---
-import re
-
 async def generate_voice(text, voice):
-    # Strip markdown symbols (*, #, `) and limit spoken length for instant audio
     clean_text = re.sub(r"[*#`>_~]", "", text).strip()
     if len(clean_text) > 600:
         clean_text = clean_text[:600] + "... Check the screen for the full details."
@@ -21,13 +19,12 @@ async def generate_voice(text, voice):
             audio_bytes += chunk["data"]
     return audio_bytes
 
-
-def get_ai_reply(client, full_contents, personality, placeholder):
+def get_ai_reply(client, full_contents, system_prompt, placeholder):
     full_response = ""
     stream = client.models.generate_content_stream(
         model="gemini-3.5-flash-lite",
         contents=full_contents,
-        config=types.GenerateContentConfig(system_instruction=personality),
+        config=types.GenerateContentConfig(system_instruction=system_prompt),
     )
     for chunk in stream:
         if chunk.text:
@@ -35,11 +32,6 @@ def get_ai_reply(client, full_contents, personality, placeholder):
             placeholder.markdown(full_response + "▌")
     placeholder.markdown(full_response)
     return full_response
-    active_personality = personality
-if voice_reply:
-    active_personality += " Keep your reply concise (2 to 3 short sentences) so it sounds natural when spoken aloud."
-
-    
 
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
@@ -144,7 +136,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 4. Multi-User Login Gate (Username + Access Password)
+# 4. Multi-User Login Gate
 if not st.session_state.authenticated:
     col1, col2, col3 = st.columns(3)
     with col2:
@@ -176,7 +168,7 @@ if not st.session_state.authenticated:
                 st.rerun()
     st.stop()
 
-# 5. Sidebar Controls (Locked to Logged-In User + Admin Log Viewer)
+# 5. Sidebar Controls & Admin Log Viewer
 current_user = st.session_state.current_user
 
 VOICES = {
@@ -211,7 +203,6 @@ with st.sidebar:
         st.session_state.messages = []
         st.rerun()
 
-    # Admin-Only Usage Log Viewer (Only visible when you log in as 'chaitanya')
     if current_user == "chaitanya":
         st.divider()
         with st.expander("📊 Admin: Who Used Jarvis?"):
@@ -224,7 +215,7 @@ with st.sidebar:
             except Exception as e:
                 st.caption(f"Log error: {e}")
 
-# 6. Top Branded Header & Chat History
+# 6. Top Branded Header & Saved Messages
 st.markdown(
     f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Private Workspace • User: <b>{current_user}</b></span></div>',
     unsafe_allow_html=True,
@@ -248,14 +239,12 @@ prompt = st.chat_input(
 
 if prompt:
     try:
-        # Safely read text, audio, and files across all Streamlit versions
         user_text = prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")
         user_audio = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
         user_files = prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])
 
         user_text = user_text or ""
         user_files = user_files or []
-
         display_parts = []
         current_turn_parts = []
 
@@ -270,39 +259,3 @@ if prompt:
                 current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
 
         if user_text.strip():
-            current_turn_parts.append(types.Part.from_text(text=user_text))
-            display_parts.append(user_text)
-
-        if current_turn_parts:
-            display_text = "\n\n".join(display_parts)
-            full_contents = [
-                types.Content(
-                    role=("user" if m["role"] == "user" else "model"),
-                    parts=[types.Part.from_text(text=str(m["content"]))],
-                )
-                for m in st.session_state.messages
-                if m.get("content")
-            ]
-            full_contents.append(types.Content(role="user", parts=current_turn_parts))
-
-            st.session_state.messages.append({"role": "user", "content": display_text})
-            save_message_to_db(current_user, "user", display_text)
-            log_user_activity(current_user, "Sent a message")
-
-            with st.chat_message("user", avatar="🧑‍💻"):
-                st.markdown(display_text)
-                for f in user_files:
-                    if f.type.startswith("image/"):
-                        st.image(f, width=250)
-
-            with st.chat_message("assistant", avatar="✨"):
-                placeholder = st.empty()
-                full_response = get_ai_reply(client, full_contents, personality, placeholder)
-                if voice_reply and full_response.strip():
-                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
-                    st.audio(audio_data, format="audio/mp3", autoplay=True)
-                st.session_state.messages.append({"role": "assistant", "content": full_response})
-                save_message_to_db(current_user, "assistant", full_response)
-
-    except Exception as e:
-        st.error(f"Error sending message: {e}")
