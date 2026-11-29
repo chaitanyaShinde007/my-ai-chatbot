@@ -8,7 +8,6 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
-# --- Top-Level Helper Functions ---
 async def generate_voice(text, voice):
     clean = re.sub(r"[*#`>_~]", "", text).strip()
     if len(clean) > 600:
@@ -95,9 +94,12 @@ app_pwd = str(st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "123
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supa_url, supa_key)
 
-# 2. Full End-to-End Obsidian & Neon Glass UI Styling
+# 2. Styling
 CSS = """<style>
+@import url('https://googleapis.com');
+html, body, [class*="css"] {font-family: 'Inter', sans-serif;}
 #MainMenu, footer {visibility: hidden;}
+header {background: transparent !important;}
 .stApp {background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 60%, #05070D 100%);}
 [data-testid="stSidebar"] {background: linear-gradient(180deg, #0B0F19 0%, #111827 100%); border-right: 1px solid rgba(139, 92, 246, 0.2);}
 .login-box {background: rgba(17, 24, 39, 0.85); border: 1px solid rgba(139, 92, 246, 0.4); border-radius: 24px; padding: 2.2rem 1.8rem; text-align: center; box-shadow: 0 20px 45px rgba(139, 92, 246, 0.2); margin: 2rem 0 1.2rem 0;}
@@ -111,7 +113,7 @@ CSS = """<style>
 </style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 
-# 3. Clean Centered Login Screen (No st.columns needed!)
+# 3. Login Screen
 if not st.session_state.authenticated:
     st.markdown('<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div><h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1><p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>', unsafe_allow_html=True)
     u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
@@ -138,16 +140,16 @@ if not st.session_state.authenticated:
             st.rerun()
     st.stop()
 
-# 4. Redesigned Sidebar Control Center
+# 4. Sidebar
 user = st.session_state.current_user
 PRESETS = {
     "⚡ Jarvis (Smart & Concise)": "You are Jarvis, a friendly, witty, and concise AI assistant.",
-    "📊 Data Analyst Mentor": "You are a senior Data Analyst expert in SQL, Power BI, Excel, and Python. Give clear, practical answers.",
-    "💻 Python & Coding Helper": "You are an expert Python developer. Provide clean code examples and brief explanations.",
-    "🗣️ Casual Friend": "You are a warm, casual, and supportive friend. Keep replies natural and conversational.",
+    "📊 Data Analyst Mentor": "You are a senior Data Analyst expert in SQL, Power BI, Excel, and Python.",
+    "💻 Python & Coding Helper": "You are an expert Python developer. Provide clean code examples.",
+    "🗣️ Casual Friend": "You are a warm, casual, and supportive friend.",
 }
 VOICES = {
-    "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
+    "🇬🇧 Ryan (British Male)": "en-GB-RyanNeural",
     "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
     "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
     "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
@@ -162,15 +164,12 @@ with st.sidebar:
         st.session_state.current_user = ""
         st.session_state.messages = []
         st.rerun()
-
     st.markdown('<div class="sb-label">🧠 Assistant Persona</div>', unsafe_allow_html=True)
     preset = st.selectbox("Persona:", list(PRESETS.keys()), label_visibility="collapsed")
     personality = st.text_area("Instructions:", value=PRESETS[preset], height=75, label_visibility="collapsed")
-
     st.markdown('<div class="sb-label">🔊 Voice Engine</div>', unsafe_allow_html=True)
     voice_reply = st.checkbox("Speak AI Replies Aloud", value=False)
     voice = VOICES.get(st.selectbox("Voice:", list(VOICES.keys()), label_visibility="collapsed"), "en-GB-RyanNeural")
-
     st.markdown('<div class="sb-label">📎 Attach File / Image</div>', unsafe_allow_html=True)
     uploaded_file = st.file_uploader("Upload:", type=["pdf", "txt", "png", "jpg", "jpeg"], label_visibility="collapsed")
-
+    st.markdown('<div class="sb-label">🧹 Session Tools</div>', unsafe_allow_html=True)
