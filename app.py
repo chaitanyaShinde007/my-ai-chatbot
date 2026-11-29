@@ -23,21 +23,27 @@ if not st.session_state.authenticated:
     st.markdown('<div class="login-box"><div style="font-size:2.5rem">⚡</div><h1 class="grad-text" style="font-size:2rem">Jarvis AI</h1><p style="color:#94A3B8">Private Multimodal & Voice Workspace</p></div>', unsafe_allow_html=True)
     u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
     p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
-    if st.button("Launch Workspace →"):
+        if st.button("Launch Workspace →"):
         user_clean = u_in.strip().lower()
         if not user_clean:
             st.error("⚠️ Please enter a username.")
         elif p_in != app_pwd:
-            supabase.table("user_logs").insert({"username": user_clean, "action": "Failed login"}).execute()
+            try:
+                supabase.table("user_logs").insert({"username": user_clean, "action": "Failed login"}).execute()
+            except Exception:
+                pass
             st.error("❌ Invalid access key.")
         else:
             st.session_state.authenticated = True
             st.session_state.current_user = user_clean
             res = supabase.table("chat_history").select("role, content").eq("session_id", user_clean).order("id", desc=False).execute()
             st.session_state.messages = res.data if res.data else []
-            supabase.table("user_logs").insert({"username": user_clean, "action": "Logged in"}).execute()
+            try:
+                supabase.table("user_logs").insert({"username": user_clean, "action": "Logged in"}).execute()
+            except Exception:
+                pass
             st.rerun()
-    st.stop()
+
 
 # Sidebar Controls
 user = st.session_state.current_user
