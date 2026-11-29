@@ -216,36 +216,97 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"], avatar=avatar_icon):
         st.markdown(message["content"])
 
-# 9. Voice Input & Text Input
-audio_prompt = st.audio_input("🎙️ Record a voice message")
-text_prompt = st.chat_input("Message Jarvis...")
+# 9. Unified Chat Bar with Built-in Voice Button & File Attachment
+prompt = st.chat_input(
+    "Message Jarvis or click the mic to speak...",
+    accept_audio=True,
+    accept_file=True,
+    file_type=["pdf", "txt", "png", "jpg", "jpeg"],
+)
 
-user_triggered = False
-display_text = ""
-current_turn_parts = []
+# 10. Process & Stream Reply
+if prompt:
+    user_text = prompt.text or ""
+    user_audio = prompt.audio
+    user_files = prompt.files or []
 
-if text_prompt:
-    user_triggered = True
-    display_text = text_prompt
-    if uploaded_file is not None:
-        current_turn_parts.append(
-            types.Part.from_bytes(data=uploaded_file.getvalue(), mime_type=uploaded_file.type)
-        )
-        display_text = f"📎 *[Attached: {uploaded_file.name}]*\n\n{text_prompt}"
-    current_turn_parts.append(types.Part.from_text(text=text_prompt))
+    display_parts = []
+    current_turn_parts = []
 
-elif audio_prompt is not None:
-    audio_bytes = audio_prompt.getvalue()
-    if st.session_state.get("last_audio") != audio_bytes:
-        st.session_state.last_audio = audio_bytes
-        user_triggered = True
-        display_text = "🎙️ *[Sent a voice message]*"
+    # Handle attached files from the chat bar (or sidebar)
+    active_files = user_files if user_files else ([uploaded_file] if uploaded_file else [])
+    for f in active_files:
         current_turn_parts.append(
-            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")
+            types.Part.from_bytes(data=f.getvalue(), mime_type=f.type)
         )
+        display_parts.append(f"📎 *[Attached: {f.name}]*")
+
+    # Handle voice recording from the chat bar microphone
+    if user_audio is not None:
         current_turn_parts.append(
-            types.Part.from_text(text="Listen to my voice message and reply naturally.")
+            types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav")
         )
+        display_parts.append("🎙️ *[Voice message]*")
+        if not user_text:
+            current_turn_parts.append(
+                types.Part.from_text(text="Listen to my voice message and reply naturally.")
+            )
+
+    # Handle typed text
+    if user_text:
+        current_turn_parts.append(types.Part.from_text(text=user_text))
+        display_parts.append(user_text)
+
+    display_text = "\n\n".join(display_parts)
+
+    if current_turn_parts:
+        full_contents = []
+        for msg in st.session_state.messages:
+            role = "user" if msg["role"] == "user" else "model"
+            full_contents.append(
+                types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])])
+            )
+        full_contents.append(types.Content(role="user", parts=current_turn_parts))
+
+        st.session_state.messages.append({"role": "user", "content": display_text})
+        save_message_to_db(session_id, "user", display_text)
+
+        with st.chat_message("user", avatar="🧑‍💻"):
+            st.markdown(display_text)
+            for f in active_files:
+                if f.type.startswith("image/"):
+                    st.image(f, width=250)
+
+        with st.chat_message("assistant", avatar="✨"):
+            response_placeholder = st.empty()
+            full_response = ""
+
+            try:
+                response_stream = client.models.generate_content_stream(
+                    model="gemini-3.5-flash-lite",
+                    contents=full_contents,
+                    config=types.GenerateContentConfig(system_instruction=personality),
+                )
+
+                for chunk in response_stream:
+                    if chunk.text:
+                        full_response += chunk.text
+                        response_placeholder.markdown(full_response + "▌")
+
+                response_placeholder.markdown(full_response)
+
+                if voice_reply and full_response.strip():
+                    tts = gTTS(text=full_response, lang="en")
+                    audio_fp = io.BytesIO()
+                    tts.write_to_fp(audio_fp)
+                    st.audio(audio_fp.getvalue(), format="audio/mp3", autoplay=True)
+
+                st.session_state.messages.append({"role": "assistant", "content": full_response})
+                save_message_to_db(session_id, "assistant", full_response)
+
+            except Exception as e:
+                st.error(f"Gemini API Error: {e}")
+
 
 # 10. Process & Stream Reply
 if user_triggered:
