@@ -19,17 +19,14 @@ if "messages" not in st.session_state:
 st.markdown(
     """
     <style>
-    /* Hide default Streamlit hamburger menu & footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     header {background: transparent !important;}
 
-    /* Smooth gradient background */
     .stApp {
         background: radial-gradient(circle at top, #1E293B 0%, #0F172A 100%);
     }
 
-    /* Styled Login Card */
     .login-card {
         background: rgba(30, 41, 59, 0.75);
         backdrop-filter: blur(12px);
@@ -54,7 +51,6 @@ st.markdown(
         margin-bottom: 0;
     }
 
-    /* Chat Message Bubbles */
     [data-testid="stChatMessage"] {
         background-color: rgba(30, 41, 59, 0.65);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -63,7 +59,6 @@ st.markdown(
         margin-bottom: 0.8rem;
     }
 
-    /* Full-width glowing buttons */
     .stButton > button {
         width: 100%;
         border-radius: 12px;
@@ -80,7 +75,6 @@ st.markdown(
         color: white;
     }
 
-    /* Chat Header Banner */
     .chat-header {
         text-align: center;
         padding: 0.5rem 0 1.2rem 0;
@@ -213,7 +207,6 @@ if st.session_state.get("active_session") != session_id:
     st.session_state.active_session = session_id
     st.session_state.messages = load_messages_from_db(session_id)
 
-# Welcome Empty State
 if not st.session_state.messages:
     st.info("👋 Welcome! Ask a question below, upload a PDF/image in the sidebar, or record a voice note.")
 
@@ -299,3 +292,5 @@ if user_triggered:
             st.session_state.messages.append({"role": "assistant", "content": full_response})
             save_message_to_db(session_id, "assistant", full_response)
 
+        except Exception as e:
+            st.error(f"Gemini API Error: {e}")
