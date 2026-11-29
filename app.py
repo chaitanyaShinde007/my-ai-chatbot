@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
-# Top-level Voice Helper (No deep nesting!)
+# --- Top-Level Helper Functions (Clean 4-space indentation) ---
 async def generate_voice(text, voice):
     communicate = edge_tts.Communicate(text, voice)
     audio_bytes = b""
@@ -15,27 +15,32 @@ async def generate_voice(text, voice):
             audio_bytes += chunk["data"]
     return audio_bytes
 
+def get_ai_reply(client, full_contents, personality, placeholder):
+    full_response = ""
+    stream = client.models.generate_content_stream(
+        model="gemini-3.5-flash-lite",
+        contents=full_contents,
+        config=types.GenerateContentConfig(system_instruction=personality),
+    )
+    for chunk in stream:
+        if chunk.text:
+            full_response += chunk.text
+            placeholder.markdown(full_response + "▌")
+    placeholder.markdown(full_response)
+    return full_response
+
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
-
-if "authenticated" not in st.session_state:
-    st.session_state.authenticated = False
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+st.session_state.setdefault("authenticated", False)
+st.session_state.setdefault("messages", [])
 
 # 2. Custom CSS Styling
 st.markdown(
     """
     <style>
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
+    #MainMenu, footer {visibility: hidden;}
     header {background: transparent !important;}
-
-    .stApp {
-        background: radial-gradient(circle at top, #1E293B 0%, #0F172A 100%);
-    }
-
+    .stApp {background: radial-gradient(circle at top, #1E293B 0%, #0F172A 100%);}
     .login-card {
         background: rgba(30, 41, 59, 0.75);
         backdrop-filter: blur(12px);
@@ -54,12 +59,7 @@ st.markdown(
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
     }
-    .login-card p {
-        color: #94A3B8;
-        font-size: 0.95rem;
-        margin-bottom: 0;
-    }
-
+    .login-card p {color: #94A3B8; font-size: 0.95rem; margin-bottom: 0;}
     [data-testid="stChatMessage"] {
         background-color: rgba(30, 41, 59, 0.65);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -67,7 +67,6 @@ st.markdown(
         padding: 1rem 1.2rem;
         margin-bottom: 0.8rem;
     }
-
     .stButton > button {
         width: 100%;
         border-radius: 12px;
@@ -76,14 +75,7 @@ st.markdown(
         border: none;
         background: linear-gradient(90deg, #10A37F, #059669);
         color: white;
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-    .stButton > button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 20px rgba(16, 163, 127, 0.35);
-        color: white;
-    }
-
     .chat-header {
         text-align: center;
         padding: 0.5rem 0 1.2rem 0;
@@ -97,10 +89,7 @@ st.markdown(
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
     }
-    .chat-header span {
-        color: #94A3B8;
-        font-size: 0.85rem;
-    }
+    .chat-header span {color: #94A3B8; font-size: 0.85rem;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -140,26 +129,17 @@ supabase_url = raw_url.replace("/rest/v1", "").rstrip("/")
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
 
-# Database Helper Functions
 def load_messages_from_db(session_id):
     try:
-        response = (
-            supabase.table("chat_history")
-            .select("role, content")
-            .eq("session_id", session_id)
-            .order("id", desc=False)
-            .execute()
-        )
-        return response.data if response.data else []
+        res = supabase.table("chat_history").select("role, content").eq("session_id", session_id).order("id", desc=False).execute()
+        return res.data if res.data else []
     except Exception as e:
         st.error(f"Database Connection Error: {e}")
         return []
 
 def save_message_to_db(session_id, role, content):
     try:
-        supabase.table("chat_history").insert(
-            {"session_id": session_id, "role": role, "content": content}
-        ).execute()
+        supabase.table("chat_history").insert({"session_id": session_id, "role": role, "content": content}).execute()
     except Exception as e:
         st.warning(f"Could not save message to DB: {e}")
 
@@ -169,7 +149,7 @@ def clear_db_history(session_id):
     except Exception as e:
         st.warning(f"Could not clear DB history: {e}")
 
-# 5. Sidebar Controls (Including Multi-Voice Selector)
+# 5. Sidebar Controls
 VOICES = {
     "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
     "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
@@ -183,55 +163,34 @@ VOICES = {
 
 with st.sidebar:
     st.markdown("### ✨ Jarvis Workspace")
-    session_id = st.text_input(
-        "👤 Active Profile:",
-        value="chaitanya_main",
-        help="Switch names to keep separate saved conversations.",
-    )
-
+    session_id = st.text_input("👤 Active Profile:", value="chaitanya_main")
     st.divider()
     st.markdown("### ⚙️ AI Behavior")
-    personality = st.text_area(
-        "System Instructions:",
-        value="You are Jarvis, a friendly, witty, and concise AI assistant.",
-        height=90,
-    )
+    personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=90)
     voice_reply = st.toggle("🔊 Speak AI Replies", value=False)
-    selected_voice_label = st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))
-    selected_voice = VOICES[selected_voice_label]
-
+    selected_voice = VOICES[st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))]
     st.divider()
     if st.button("🗑️ Clear Conversation"):
         clear_db_history(session_id)
         st.session_state.messages = []
         st.rerun()
 
-# 6. Top Branded Header
-st.markdown(
-    f"""
-    <div class="chat-header">
-        <h2>✨ Jarvis AI Assistant</h2>
-        <span>Connected to Cloud Memory • Profile: <b>{session_id}</b></span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# 6. Top Branded Header & History Load
+st.markdown(f'<div class="chat-header"><h2>✨ Jarvis AI Assistant</h2><span>Connected to Cloud Memory • Profile: <b>{session_id}</b></span></div>', unsafe_allow_html=True)
 
-# 7. Load Messages Automatically
 if st.session_state.get("active_session") != session_id:
     st.session_state.active_session = session_id
     st.session_state.messages = load_messages_from_db(session_id)
 
 if not st.session_state.messages:
-    st.info("👋 Welcome! Type below, click the 📎 icon to attach a PDF/image, or click 🎙️ in the chat bar to speak.")
+    st.info("👋 Welcome! Type below, click 📎 to attach a PDF/image, or click 🎙️ in the chat bar to speak.")
 
-# 8. Display Saved Messages with Custom Avatars
 for message in st.session_state.messages:
     avatar_icon = "🧑‍💻" if message["role"] == "user" else "✨"
     with st.chat_message(message["role"], avatar=avatar_icon):
         st.markdown(message["content"])
 
-# 9. Unified Chat Bar with Built-in Voice Button & File Attachment
+# 7. Unified Chat Bar & Reply Handler
 prompt = st.chat_input(
     "Message Jarvis or click the mic to speak...",
     accept_audio=True,
@@ -239,44 +198,33 @@ prompt = st.chat_input(
     file_type=["pdf", "txt", "png", "jpg", "jpeg"],
 )
 
-# 10. Process & Stream Reply
 if prompt:
     user_text = prompt.text or ""
     user_audio = prompt.audio
     user_files = prompt.files or []
-
     display_parts = []
     current_turn_parts = []
 
     for f in user_files:
-        current_turn_parts.append(
-            types.Part.from_bytes(data=f.getvalue(), mime_type=f.type)
-        )
+        current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
         display_parts.append(f"📎 *[Attached: {f.name}]*")
 
     if user_audio is not None:
-        current_turn_parts.append(
-            types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav")
-        )
+        current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
         display_parts.append("🎙️ *[Voice message]*")
         if not user_text:
-            current_turn_parts.append(
-                types.Part.from_text(text="Listen to my voice message and reply naturally.")
-            )
+            current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
 
     if user_text:
         current_turn_parts.append(types.Part.from_text(text=user_text))
         display_parts.append(user_text)
 
-    display_text = "\n\n".join(display_parts)
-
     if current_turn_parts:
-        full_contents = []
-        for msg in st.session_state.messages:
-            role = "user" if msg["role"] == "user" else "model"
-            full_contents.append(
-                types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])])
-            )
+        display_text = "\n\n".join(display_parts)
+        full_contents = [
+            types.Content(role=("user" if m["role"] == "user" else "model"), parts=[types.Part.from_text(text=m["content"])])
+            for m in st.session_state.messages
+        ]
         full_contents.append(types.Content(role="user", parts=current_turn_parts))
 
         st.session_state.messages.append({"role": "user", "content": display_text})
@@ -289,15 +237,13 @@ if prompt:
                     st.image(f, width=250)
 
         with st.chat_message("assistant", avatar="✨"):
-            response_placeholder = st.empty()
-            full_response = ""
-
+            placeholder = st.empty()
             try:
-                response_stream = client.models.generate_content_stream(
-                    model="gemini-3.5-flash-lite",
-                    contents=full_contents,
-                    config=types.GenerateContentConfig(system_instruction=personality),
-                )
-
-                for chunk in response_stream:
-                    if chunk.text:
+                full_response = get_ai_reply(client, full_contents, personality, placeholder)
+                if voice_reply and full_response.strip():
+                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
+                    st.audio(audio_data, format="audio/mp3", autoplay=True)
+                st.session_state.messages.append({"role": "assistant", "content": full_response})
+                save_message_to_db(session_id, "assistant", full_response)
+            except Exception as e:
+                st.error(f"Gemini API Error: {e}")
