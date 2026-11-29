@@ -177,11 +177,7 @@ if st.sidebar.button("🗑️ Clear Chat History"):
     st.session_state.messages = []
     st.rerun()
 
-if user == "chaitanya":
-    st.sidebar.divider()
-    with st.sidebar.expander("📊 Admin: Login Logs (IST)"):
-        logs = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
-        st.dataframe(format_ist(logs.data, "logged_at") if logs.data else [], use_container_width=True)
-    with st.sidebar.expander("💬 Admin: All User Chats (IST)"):
-        chats = supabase.table("chat_history").select("session_id, role, content, created_at").order("id", desc=True).limit(30).execute()
+# 5. Main Chat Area (Placed BEFORE Admin Block so it ALWAYS renders!)
+st.markdown(f'<div class="top-nav"><div><h3 class="grad-text" style="font-size:1.3rem">⚡ Jarvis AI</h3><span style="color:#94A3B8;font-size:0.8rem">Cloud Memory • Gemini 3.5</span></div><span class="pill">👤 {user} • {len(st.session_state.messages)} msgs</span></div>', unsafe_allow_html=True)
 
+if not st.session_state.messages:
