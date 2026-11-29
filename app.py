@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 import edge_tts
+import pandas as pd
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -18,6 +19,11 @@ async def generate_voice(text, voice):
         if chunk["type"] == "audio":
             data += chunk["data"]
     return data
+
+def format_ist(records, col):
+    df = pd.DataFrame(records)
+    df[col] = pd.to_datetime(df[col]).dt.tz_convert("Asia/Kolkata").dt.strftime("%d-%b %I:%M %p IST")
+    return df
 
 def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt):
     text_in = (prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")) or ""
@@ -134,7 +140,7 @@ if not st.session_state.authenticated:
                 st.rerun()
     st.stop()
 
-# 4. Sidebar & Admin Panels
+# 4. Sidebar & Admin Panels (With IST Timezone Conversion)
 user = st.session_state.current_user
 VOICES = {
     "Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
@@ -162,14 +168,14 @@ with st.sidebar:
         st.rerun()
     if user == "chaitanya":
         st.divider()
-        with st.expander("📊 Admin: Login Logs"):
+        with st.expander("📊 Admin: Login Logs (IST)"):
             logs = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
-            st.dataframe(logs.data or [], use_container_width=True)
-        with st.expander("💬 Admin: All User Chats"):
+            st.dataframe(format_ist(logs.data, "logged_at") if logs.data else [], use_container_width=True)
+        with st.expander("💬 Admin: All User Chats (IST)"):
             chats = supabase.table("chat_history").select("session_id, role, content, created_at").order("id", desc=True).limit(30).execute()
-            st.dataframe(chats.data or [], use_container_width=True)
+            st.dataframe(format_ist(chats.data, "created_at") if chats.data else [], use_container_width=True)
 
-# 5. Main Chat Area with Unified Mic + File Chat Bar
+# 5. Main Chat Area
 st.markdown(f'<div class="hdr"><h2>✨ Jarvis AI Assistant</h2><span style="color:#94A3B8">Private Workspace • User: <b>{user}</b></span></div>', unsafe_allow_html=True)
 
 for m in st.session_state.messages:
