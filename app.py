@@ -59,13 +59,13 @@ def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt)
     except Exception:
         pass
 
-    with st.chat_message("user", avatar="🧑‍💻"):
+    with st.chat_message("user", avatar="👤"):
         st.markdown(display_text)
         for f in files_in:
             if f.type.startswith("image/"):
-                st.image(f, width=250)
+                st.image(f, width=260)
 
-    with st.chat_message("assistant", avatar="✨"):
+    with st.chat_message("assistant", avatar="⚡"):
         box = st.empty()
         full_reply = ""
         sys_msg = personality + (" Keep your reply concise (2 to 3 short sentences) for spoken audio." if voice_reply else "")
@@ -87,7 +87,7 @@ def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt)
             st.error(f"AI Error: {e}")
 
 # 1. Setup & Connections
-st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
+st.set_page_config(page_title="Jarvis AI • Workspace", page_icon="⚡", layout="centered")
 st.session_state.setdefault("authenticated", False)
 st.session_state.setdefault("current_user", "")
 st.session_state.setdefault("messages", [])
@@ -100,34 +100,110 @@ app_pwd = str(st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "123
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supa_url, supa_key)
 
-# 2. Styling
+# 2. Full End-to-End Obsidian & Neon Glass UI Styling
 st.markdown("""<style>
+@import url('https://googleapis.com');
+html, body, [class*="css"] {font-family: 'Inter', sans-serif;}
 #MainMenu, footer {visibility: hidden;}
-.stApp {background: radial-gradient(circle at top, #1E293B 0%, #0F172A 100%);}
-.card {background: rgba(30,41,59,0.75); border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 2rem; text-align: center; margin: 2rem 0 1rem 0;}
-.card h1, .hdr h2 {background: linear-gradient(90deg, #38BDF8, #10A37F); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0;}
-.hdr {text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 1rem; margin-bottom: 1.5rem;}
-[data-testid="stChatMessage"] {background: rgba(30,41,59,0.65); border-radius: 16px; padding: 1rem; margin-bottom: 0.8rem;}
-.stButton > button {width: 100%; border-radius: 12px; background: linear-gradient(90deg, #10A37F, #059669); color: white; border: none;}
+header {background: transparent !important;}
+.stApp {
+    background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 55%, #05070D 100%);
+}
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #0B0F19 0%, #111827 100%);
+    border-right: 1px solid rgba(139, 92, 246, 0.2);
+}
+.login-box {
+    background: rgba(17, 24, 39, 0.78);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    border-radius: 24px;
+    padding: 2.4rem 2rem;
+    text-align: center;
+    box-shadow: 0 25px 50px -12px rgba(139, 92, 246, 0.22);
+    margin: 2.5rem 0 1.2rem 0;
+}
+.grad-text {
+    background: linear-gradient(90deg, #A78BFA, #38BDF8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 700;
+    margin: 0;
+}
+.top-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(17, 24, 39, 0.7);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 0.85rem 1.25rem;
+    margin-bottom: 1.5rem;
+}
+.pill {
+    background: rgba(139, 92, 246, 0.18);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: #C4B5FD;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+[data-testid="stChatMessage"] {
+    background: rgba(17, 24, 39, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    padding: 1rem 1.2rem;
+    margin-bottom: 0.85rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+.sb-card {
+    background: linear-gradient(135deg, rgba(139,92,246,0.15), rgba(56,189,248,0.08));
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.8rem;
+}
+.sb-label {font-size: 0.7rem; letter-spacing: 0.09em; text-transform: uppercase; color: #A78BFA; font-weight: 700; margin: 0.8rem 0 0.35rem 0;}
+.stButton > button {
+    width: 100%;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #7C3AED, #2563EB);
+    color: white;
+    border: none;
+    font-weight: 600;
+    padding: 0.55rem 1rem;
+    transition: all 0.2s ease;
+}
+.stButton > button:hover {
+    box-shadow: 0 6px 22px rgba(124, 58, 237, 0.45);
+    transform: translateY(-1px);
+}
 </style>""", unsafe_allow_html=True)
 
-# 3. Multi-User Login Gate
+# 3. Redesigned Login Screen
 if not st.session_state.authenticated:
-    _, mid, _ = st.columns(3)
+    _, mid, _ = st.columns([1, 2.2, 1])
     with mid:
-        st.markdown('<div class="card"><div style="font-size:2.5rem">✨</div><h1>Jarvis AI</h1><p style="color:#94A3B8">Private Multi-User Workspace</p></div>', unsafe_allow_html=True)
-        u_in = st.text_input("Username", placeholder="e.g., chaitanya or joker")
-        p_in = st.text_input("Password", type="password", placeholder="Workspace password...")
-        if st.button("Unlock Private Chat →"):
+        st.markdown(
+            '<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div>'
+            '<h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1>'
+            '<p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>',
+            unsafe_allow_html=True,
+        )
+        u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
+        p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
+        if st.button("Launch Workspace →"):
             user_clean = u_in.strip().lower()
             if not user_clean:
-                st.error("Enter a username.")
+                st.error("⚠️ Please enter a username.")
             elif p_in != app_pwd:
                 try:
                     supabase.table("user_logs").insert({"username": user_clean, "action": "Failed login"}).execute()
                 except Exception:
                     pass
-                st.error("Incorrect password.")
+                st.error("❌ Invalid access key.")
             else:
                 st.session_state.authenticated = True
                 st.session_state.current_user = user_clean
@@ -140,54 +216,23 @@ if not st.session_state.authenticated:
                 st.rerun()
     st.stop()
 
-# 4. Sidebar & Admin Panels (With IST Timezone Conversion)
+# 4. Redesigned Sidebar Control Center
 user = st.session_state.current_user
+PRESETS = {
+    "⚡ Jarvis (Smart & Concise)": "You are Jarvis, a friendly, witty, and concise AI assistant.",
+    "📊 Data Analyst Mentor": "You are a senior Data Analyst expert in SQL, Power BI, Excel, and Python. Give clear, practical answers.",
+    "💻 Python & Coding Helper": "You are an expert Python developer. Provide clean code examples and brief explanations.",
+    "🗣️ Casual Friend": "You are a warm, casual, and supportive friend. Keep replies natural and conversational.",
+}
 VOICES = {
-    "Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
-    "Sonia (British Female)": "en-GB-SoniaNeural",
-    "Neerja (Indian Female)": "en-IN-NeerjaNeural",
-    "Prabhat (Indian Male)": "en-IN-PrabhatNeural",
-    "Jenny (US Female)": "en-US-JennyNeural",
-    "Swara (Hindi Female)": "hi-IN-SwaraNeural",
+    "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
+    "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
+    "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
+    "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
+    "🇺🇸 Jenny (US Female)": "en-US-JennyNeural",
+    "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
 }
 
 with st.sidebar:
-    st.markdown(f"### 👤 User: `{user}`")
-    if st.button("🚪 Logout"):
-        st.session_state.authenticated = False
-        st.session_state.current_user = ""
-        st.session_state.messages = []
-        st.rerun()
-    st.divider()
-    personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=80)
-    voice_reply = st.checkbox("🔊 Speak AI Replies", value=False)
-    voice = VOICES.get(st.selectbox("🗣️ Bot Voice:", list(VOICES.keys())), "en-GB-RyanNeural")
-    if st.button("🗑️ Clear My Chat"):
-        supabase.table("chat_history").delete().eq("session_id", user).execute()
-        st.session_state.messages = []
-        st.rerun()
-    if user == "chaitanya":
-        st.divider()
-        with st.expander("📊 Admin: Login Logs (IST)"):
-            logs = supabase.table("user_logs").select("username, action, logged_at").order("id", desc=True).limit(20).execute()
-            st.dataframe(format_ist(logs.data, "logged_at") if logs.data else [], use_container_width=True)
-        with st.expander("💬 Admin: All User Chats (IST)"):
-            chats = supabase.table("chat_history").select("session_id, role, content, created_at").order("id", desc=True).limit(30).execute()
-            st.dataframe(format_ist(chats.data, "created_at") if chats.data else [], use_container_width=True)
-
-# 5. Main Chat Area
-st.markdown(f'<div class="hdr"><h2>✨ Jarvis AI Assistant</h2><span style="color:#94A3B8">Private Workspace • User: <b>{user}</b></span></div>', unsafe_allow_html=True)
-
-for m in st.session_state.messages:
-    with st.chat_message(m["role"], avatar=("🧑‍💻" if m["role"] == "user" else "✨")):
-        st.markdown(m["content"])
-
-prompt = st.chat_input(
-    "Message Jarvis or use 📎 / 🎙️...",
-    accept_audio=True,
-    accept_file=True,
-    file_type=["pdf", "txt", "png", "jpg", "jpeg"],
-)
-
-if prompt:
-    handle_turn(client, supabase, user, personality, voice_reply, voice, prompt)
+    st.markdown(
+        f'<div class="sb-card"><div style="font-size:0.7rem;color:#94A3B8;letter-spacing:0.06em">WORKSPACE MEMBER</div>'
