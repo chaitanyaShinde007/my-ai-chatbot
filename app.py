@@ -31,14 +31,17 @@ if not st.session_state.authenticated:
 
 # 3. Connect to Gemini & Supabase Database
 st.title("🤖 My Personal AI Chatbot")
-api_key = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY"))
-supabase_url = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL"))
-supabase_key = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY"))
+api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
+raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
+supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
+
+# Auto-clean SUPABASE_URL if '/rest/v1' or trailing slash was copied
+supabase_url = raw_url.split("/rest/v1")[0].rstrip("/")
 
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
 
-# Database Helper Functions (Safe & Clear Error Reporting)
+# Database Helper Functions
 def load_messages_from_db(session_id):
     try:
         response = (
@@ -161,24 +164,28 @@ if user_triggered:
         response_placeholder = st.empty()
         full_response = ""
 
-        response_stream = client.models.generate_content_stream(
-            model="gemini-3.5-flash-lite",
-            contents=full_contents,
-            config=types.GenerateContentConfig(system_instruction=personality),
-        )
+        try:
+            response_stream = client.models.generate_content_stream(
+                model="gemini-3.5-flash-lite",
+                contents=full_contents,
+                config=types.GenerateContentConfig(system_instruction=personality),
+            )
 
-        for chunk in response_stream:
-            if chunk.text:
-                full_response += chunk.text
-                response_placeholder.markdown(full_response + "▌")
+            for chunk in response_stream:
+                if chunk.text:
+                    full_response += chunk.text
+                    response_placeholder.markdown(full_response + "▌")
 
-        response_placeholder.markdown(full_response)
+            response_placeholder.markdown(full_response)
 
-        if voice_reply and full_response.strip():
-            tts = gTTS(text=full_response, lang="en")
-            audio_fp = io.BytesIO()
-            tts.write_to_fp(audio_fp)
-            st.audio(audio_fp.getvalue(), format="audio/mp3", autoplay=True)
+            if voice_reply and full_response.strip():
+                tts = gTTS(text=full_response, lang="en")
+                audio_fp = io.BytesIO()
+                tts.write_to_fp(audio_fp)
+                st.audio(audio_fp.getvalue(), format="audio/mp3", autoplay=True)
 
-    st.session_state.messages.append({"role": "assistant", "content": full_response})
-    save_message_to_db(session_id, "assistant", full_response)
+            st.session_state.messages.append({"role": "assistant", "content": full_response})
+            save_message_to_db(session_id, "assistant", full_response)
+
+        except Exception as e:
+            st.error(f"Gemini API Error: {e}")
