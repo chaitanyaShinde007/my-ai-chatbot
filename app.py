@@ -101,7 +101,7 @@ st.markdown(
 app_password = st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))
 
 if not st.session_state.authenticated:
-    col1, col2, col3 = st.columns([1, 2, 1])
+    col1, col2, col3 = st.columns()
     with col2:
         st.markdown(
             """
@@ -126,7 +126,7 @@ if not st.session_state.authenticated:
 api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
 raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
 supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
-supabase_url = raw_url.split("/rest/v1")[0].rstrip("/")
+supabase_url = raw_url.split("/rest/v1").rstrip("/")
 
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
@@ -179,13 +179,6 @@ with st.sidebar:
     voice_reply = st.toggle("🔊 Speak AI Replies", value=False)
 
     st.divider()
-    st.markdown("### 📎 Attachments")
-    uploaded_file = st.file_uploader(
-        "Upload PDF, TXT, or Image",
-        type=["pdf", "txt", "png", "jpg", "jpeg"],
-    )
-
-    st.divider()
     if st.button("🗑️ Clear Conversation"):
         clear_db_history(session_id)
         st.session_state.messages = []
@@ -208,7 +201,7 @@ if st.session_state.get("active_session") != session_id:
     st.session_state.messages = load_messages_from_db(session_id)
 
 if not st.session_state.messages:
-    st.info("👋 Welcome! Ask a question below, upload a PDF/image in the sidebar, or record a voice note.")
+    st.info("👋 Welcome! Type below, click the 📎 icon to attach a PDF/image, or click 🎙️ in the chat bar to speak.")
 
 # 8. Display Saved Messages with Custom Avatars
 for message in st.session_state.messages:
@@ -233,15 +226,12 @@ if prompt:
     display_parts = []
     current_turn_parts = []
 
-    # Handle attached files from the chat bar (or sidebar)
-    active_files = user_files if user_files else ([uploaded_file] if uploaded_file else [])
-    for f in active_files:
+    for f in user_files:
         current_turn_parts.append(
             types.Part.from_bytes(data=f.getvalue(), mime_type=f.type)
         )
         display_parts.append(f"📎 *[Attached: {f.name}]*")
 
-    # Handle voice recording from the chat bar microphone
     if user_audio is not None:
         current_turn_parts.append(
             types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav")
@@ -252,7 +242,6 @@ if prompt:
                 types.Part.from_text(text="Listen to my voice message and reply naturally.")
             )
 
-    # Handle typed text
     if user_text:
         current_turn_parts.append(types.Part.from_text(text=user_text))
         display_parts.append(user_text)
@@ -273,7 +262,7 @@ if prompt:
 
         with st.chat_message("user", avatar="🧑‍💻"):
             st.markdown(display_text)
-            for f in active_files:
+            for f in user_files:
                 if f.type.startswith("image/"):
                     st.image(f, width=250)
 
@@ -306,52 +295,3 @@ if prompt:
 
             except Exception as e:
                 st.error(f"Gemini API Error: {e}")
-
-
-# 10. Process & Stream Reply
-if user_triggered:
-    full_contents = []
-    for msg in st.session_state.messages:
-        role = "user" if msg["role"] == "user" else "model"
-        full_contents.append(
-            types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])])
-        )
-    full_contents.append(types.Content(role="user", parts=current_turn_parts))
-
-    st.session_state.messages.append({"role": "user", "content": display_text})
-    save_message_to_db(session_id, "user", display_text)
-
-    with st.chat_message("user", avatar="🧑‍💻"):
-        st.markdown(display_text)
-        if uploaded_file is not None and uploaded_file.type.startswith("image/"):
-            st.image(uploaded_file, width=250)
-
-    with st.chat_message("assistant", avatar="✨"):
-        response_placeholder = st.empty()
-        full_response = ""
-
-        try:
-            response_stream = client.models.generate_content_stream(
-                model="gemini-3.5-flash-lite",
-                contents=full_contents,
-                config=types.GenerateContentConfig(system_instruction=personality),
-            )
-
-            for chunk in response_stream:
-                if chunk.text:
-                    full_response += chunk.text
-                    response_placeholder.markdown(full_response + "▌")
-
-            response_placeholder.markdown(full_response)
-
-            if voice_reply and full_response.strip():
-                tts = gTTS(text=full_response, lang="en")
-                audio_fp = io.BytesIO()
-                tts.write_to_fp(audio_fp)
-                st.audio(audio_fp.getvalue(), format="audio/mp3", autoplay=True)
-
-            st.session_state.messages.append({"role": "assistant", "content": full_response})
-            save_message_to_db(session_id, "assistant", full_response)
-
-        except Exception as e:
-            st.error(f"Gemini API Error: {e}")
