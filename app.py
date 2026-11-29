@@ -1,5 +1,4 @@
 import asyncio
-import io
 import os
 import edge_tts
 import streamlit as st
@@ -127,7 +126,7 @@ if not st.session_state.authenticated:
 api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
 raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
 supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
-supabase_url = raw_url.replace("/rest/v1","").rstrip("/")
+supabase_url = raw_url.replace("/rest/v1", "").rstrip("/")
 
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
@@ -161,19 +160,17 @@ def clear_db_history(session_id):
     except Exception as e:
         st.warning(f"Could not clear DB history: {e}")
 
-# 5. Sidebar Controls
-    VOICES = {
-        "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
-        "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
-        "🇺🇸 Jenny (US Female)": "en-US-JennyNeural",
-        "🇺🇸 Guy (US Male)": "en-US-GuyNeural",
-        "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
-        "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
-        "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
-        "🇮🇳 Madhur (Hindi Male)": "hi-IN-MadhurNeural",
-    }
-    selected_voice_label = st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))
-    selected_voice = VOICES[selected_voice_label]
+# 5. Sidebar Controls (Including Multi-Voice Selector)
+VOICES = {
+    "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
+    "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
+    "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
+    "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
+    "🇺🇸 Jenny (US Female)": "en-US-JennyNeural",
+    "🇺🇸 Guy (US Male)": "en-US-GuyNeural",
+    "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
+    "🇮🇳 Madhur (Hindi Male)": "hi-IN-MadhurNeural",
+}
 
 with st.sidebar:
     st.markdown("### ✨ Jarvis Workspace")
@@ -191,6 +188,8 @@ with st.sidebar:
         height=90,
     )
     voice_reply = st.toggle("🔊 Speak AI Replies", value=False)
+    selected_voice_label = st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))
+    selected_voice = VOICES[selected_voice_label]
 
     st.divider()
     if st.button("🗑️ Clear Conversation"):
@@ -300,19 +299,3 @@ if prompt:
 
                 if voice_reply and full_response.strip():
                     async def generate_voice(text, voice):
-                        communicate = edge_tts.Communicate(text, voice)
-                        audio_bytes = b""
-                        async for chunk in communicate.stream():
-                            if chunk["type"] == "audio":
-                                audio_bytes += chunk["data"]
-                        return audio_bytes
-
-                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
-                    st.audio(audio_data, format="audio/mp3", autoplay=True)
-
-
-                st.session_state.messages.append({"role": "assistant", "content": full_response})
-                save_message_to_db(session_id, "assistant", full_response)
-
-            except Exception as e:
-                st.error(f"Gemini API Error: {e}")
