@@ -19,17 +19,21 @@ async def generate_voice(text, voice):
             data += chunk["data"]
     return data
 
-def handle_turn(client, supabase, user, personality, voice_reply, voice, text_in, audio_in, file_in):
+def handle_turn(client, supabase, user, personality, voice_reply, voice, prompt):
+    text_in = (prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")) or ""
+    audio_in = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
+    files_in = (prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])) or []
+
     parts, labels = [], []
-    if file_in is not None:
-        parts.append(types.Part.from_bytes(data=file_in.getvalue(), mime_type=file_in.type))
-        labels.append(f"📎 *[Attached: {file_in.name}]*")
+    for f in files_in:
+        parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
+        labels.append(f"📎 *[Attached: {f.name}]*")
     if audio_in is not None:
         parts.append(types.Part.from_bytes(data=audio_in.getvalue(), mime_type="audio/wav"))
         labels.append("🎙️ *[Voice message]*")
         if not text_in:
             parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
-    if text_in:
+    if text_in.strip():
         parts.append(types.Part.from_text(text=text_in))
         labels.append(text_in)
     if not parts:
@@ -51,8 +55,9 @@ def handle_turn(client, supabase, user, personality, voice_reply, voice, text_in
 
     with st.chat_message("user", avatar="🧑‍💻"):
         st.markdown(display_text)
-        if file_in is not None and file_in.type.startswith("image/"):
-            st.image(file_in, width=250)
+        for f in files_in:
+            if f.type.startswith("image/"):
+                st.image(f, width=250)
 
     with st.chat_message("assistant", avatar="✨"):
         box = st.empty()
@@ -151,7 +156,6 @@ with st.sidebar:
     personality = st.text_area("System Instructions:", value="You are Jarvis, a friendly, witty, and concise AI assistant.", height=80)
     voice_reply = st.checkbox("🔊 Speak AI Replies", value=False)
     voice = VOICES.get(st.selectbox("🗣️ Bot Voice:", list(VOICES.keys())), "en-GB-RyanNeural")
-    uploaded_file = st.file_uploader("📎 Attach PDF/Image", type=["pdf", "txt", "png", "jpg", "jpeg"])
     if st.button("🗑️ Clear My Chat"):
         supabase.table("chat_history").delete().eq("session_id", user).execute()
         st.session_state.messages = []
@@ -165,18 +169,19 @@ with st.sidebar:
             chats = supabase.table("chat_history").select("session_id, role, content, created_at").order("id", desc=True).limit(30).execute()
             st.dataframe(chats.data or [], use_container_width=True)
 
-# 5. Main Chat Area (Strictly Top-Level Indentation!)
+# 5. Main Chat Area with Unified Mic + File Chat Bar
 st.markdown(f'<div class="hdr"><h2>✨ Jarvis AI Assistant</h2><span style="color:#94A3B8">Private Workspace • User: <b>{user}</b></span></div>', unsafe_allow_html=True)
 
 for m in st.session_state.messages:
     with st.chat_message(m["role"], avatar=("🧑‍💻" if m["role"] == "user" else "✨")):
         st.markdown(m["content"])
 
-audio_in = st.audio_input("🎙️ Record voice (optional)")
-text_in = st.chat_input("Message Jarvis...")
+prompt = st.chat_input(
+    "Message Jarvis or use 📎 / 🎙️...",
+    accept_audio=True,
+    accept_file=True,
+    file_type=["pdf", "txt", "png", "jpg", "jpeg"],
+)
 
-if text_in:
-    handle_turn(client, supabase, user, personality, voice_reply, voice, text_in, None, uploaded_file)
-elif audio_in is not None and st.session_state.get("last_aud") != audio_in.getvalue():
-    st.session_state.last_aud = audio_in.getvalue()
-    handle_turn(client, supabase, user, personality, voice_reply, voice, "", audio_in, uploaded_file)
+if prompt:
+    handle_turn(client, supabase, user, personality, voice_reply, voice, prompt)
