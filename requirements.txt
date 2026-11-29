@@ -2,3 +2,4 @@ google-genai
 streamlit
 gtts
 supabase
+groq
