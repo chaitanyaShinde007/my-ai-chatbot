@@ -235,29 +235,62 @@ prompt = st.chat_input(
 )
 
 if prompt:
-    user_text = prompt.text or ""
-    user_audio = prompt.audio
-    user_files = prompt.files or []
-    display_parts = []
-    current_turn_parts = []
+    try:
+        # Safely read text, audio, and files across all Streamlit versions
+        user_text = prompt.get("text", "") if isinstance(prompt, dict) else getattr(prompt, "text", "")
+        user_audio = prompt.get("audio") if isinstance(prompt, dict) else getattr(prompt, "audio", None)
+        user_files = prompt.get("files", []) if isinstance(prompt, dict) else getattr(prompt, "files", [])
 
-    for f in user_files:
-        current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
-        display_parts.append(f"📎 *[Attached: {f.name}]*")
+        user_text = user_text or ""
+        user_files = user_files or []
 
-    if user_audio is not None:
-        current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
-        display_parts.append("🎙️ *[Voice message]*")
-        if not user_text:
-            current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
+        display_parts = []
+        current_turn_parts = []
 
-    if user_text:
-        current_turn_parts.append(types.Part.from_text(text=user_text))
-        display_parts.append(user_text)
+        for f in user_files:
+            current_turn_parts.append(types.Part.from_bytes(data=f.getvalue(), mime_type=f.type))
+            display_parts.append(f"📎 *[Attached: {f.name}]*")
 
-    if current_turn_parts:
-        display_text = "\n\n".join(display_parts)
-        full_contents = [
-            types.Content(role=("user" if m["role"] == "user" else "model"), parts=[types.Part.from_text(text=m["content"])])
-            for m in st.session_state.messages
-        ]
+        if user_audio is not None:
+            current_turn_parts.append(types.Part.from_bytes(data=user_audio.getvalue(), mime_type="audio/wav"))
+            display_parts.append("🎙️ *[Voice message]*")
+            if not user_text:
+                current_turn_parts.append(types.Part.from_text(text="Listen to my voice message and reply naturally."))
+
+        if user_text.strip():
+            current_turn_parts.append(types.Part.from_text(text=user_text))
+            display_parts.append(user_text)
+
+        if current_turn_parts:
+            display_text = "\n\n".join(display_parts)
+            full_contents = [
+                types.Content(
+                    role=("user" if m["role"] == "user" else "model"),
+                    parts=[types.Part.from_text(text=str(m["content"]))],
+                )
+                for m in st.session_state.messages
+                if m.get("content")
+            ]
+            full_contents.append(types.Content(role="user", parts=current_turn_parts))
+
+            st.session_state.messages.append({"role": "user", "content": display_text})
+            save_message_to_db(current_user, "user", display_text)
+            log_user_activity(current_user, "Sent a message")
+
+            with st.chat_message("user", avatar="🧑‍💻"):
+                st.markdown(display_text)
+                for f in user_files:
+                    if f.type.startswith("image/"):
+                        st.image(f, width=250)
+
+            with st.chat_message("assistant", avatar="✨"):
+                placeholder = st.empty()
+                full_response = get_ai_reply(client, full_contents, personality, placeholder)
+                if voice_reply and full_response.strip():
+                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
+                    st.audio(audio_data, format="audio/mp3", autoplay=True)
+                st.session_state.messages.append({"role": "assistant", "content": full_response})
+                save_message_to_db(current_user, "assistant", full_response)
+
+    except Exception as e:
+        st.error(f"Error sending message: {e}")
