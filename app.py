@@ -6,6 +6,14 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
+async def generate_voice(text, voice):
+    communicate = edge_tts.Communicate(text, voice)
+    audio_bytes = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_bytes += chunk["data"]
+    return audio_bytes
+
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
 
