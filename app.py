@@ -162,6 +162,19 @@ def clear_db_history(session_id):
         st.warning(f"Could not clear DB history: {e}")
 
 # 5. Sidebar Controls
+    VOICES = {
+        "🇮🇳 Neerja (Indian Female)": "en-IN-NeerjaNeural",
+        "🇮🇳 Prabhat (Indian Male)": "en-IN-PrabhatNeural",
+        "🇺🇸 Jenny (US Female)": "en-US-JennyNeural",
+        "🇺🇸 Guy (US Male)": "en-US-GuyNeural",
+        "🇬🇧 Sonia (British Female)": "en-GB-SoniaNeural",
+        "🇬🇧 Ryan (British Male - Jarvis)": "en-GB-RyanNeural",
+        "🇮🇳 Swara (Hindi Female)": "hi-IN-SwaraNeural",
+        "🇮🇳 Madhur (Hindi Male)": "hi-IN-MadhurNeural",
+    }
+    selected_voice_label = st.selectbox("🗣️ Choose Bot Voice:", list(VOICES.keys()))
+    selected_voice = VOICES[selected_voice_label]
+
 with st.sidebar:
     st.markdown("### ✨ Jarvis Workspace")
     session_id = st.text_input(
