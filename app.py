@@ -7,13 +7,20 @@ from google.genai import types
 from supabase import create_client, Client
 
 # --- Top-Level Helper Functions ---
+import re
+
 async def generate_voice(text, voice):
-    communicate = edge_tts.Communicate(text, voice)
+    # Strip markdown symbols (*, #, `) and limit spoken length for instant audio
+    clean_text = re.sub(r"[*#`>_~]", "", text).strip()
+    if len(clean_text) > 600:
+        clean_text = clean_text[:600] + "... Check the screen for the full details."
+    communicate = edge_tts.Communicate(clean_text, voice, rate="+20%")
     audio_bytes = b""
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
             audio_bytes += chunk["data"]
     return audio_bytes
+
 
 def get_ai_reply(client, full_contents, personality, placeholder):
     full_response = ""
@@ -28,6 +35,11 @@ def get_ai_reply(client, full_contents, personality, placeholder):
             placeholder.markdown(full_response + "▌")
     placeholder.markdown(full_response)
     return full_response
+    active_personality = personality
+if voice_reply:
+    active_personality += " Keep your reply concise (2 to 3 short sentences) so it sounds natural when spoken aloud."
+
+    
 
 # 1. Page Setup & Session Defaults
 st.set_page_config(page_title="Jarvis AI", page_icon="✨", layout="centered")
