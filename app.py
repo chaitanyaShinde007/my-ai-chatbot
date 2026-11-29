@@ -6,14 +6,17 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
-# 1. Page Setup
+# 1. Page Setup & Session Defaults
 st.set_page_config(page_title="My AI Chatbot", page_icon="🤖", layout="centered")
-
-# 2. Password Login Gate
-app_password = st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# 2. Password Login Gate
+app_password = st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))
 
 if not st.session_state.authenticated:
     st.title("🔒 Login to My AI Chatbot")
@@ -35,24 +38,34 @@ supabase_key = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY"))
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
 
-# Database Helper Functions
+# Database Helper Functions (Safe & Clear Error Reporting)
 def load_messages_from_db(session_id):
-    response = (
-        supabase.table("chat_history")
-        .select("role, content")
-        .eq("session_id", session_id)
-        .order("id", desc=False)
-        .execute()
-    )
-    return response.data if response.data else []
+    try:
+        response = (
+            supabase.table("chat_history")
+            .select("role, content")
+            .eq("session_id", session_id)
+            .order("id", desc=False)
+            .execute()
+        )
+        return response.data if response.data else []
+    except Exception as e:
+        st.error(f"Database Connection Error: {e}")
+        return []
 
 def save_message_to_db(session_id, role, content):
-    supabase.table("chat_history").insert(
-        {"session_id": session_id, "role": role, "content": content}
-    ).execute()
+    try:
+        supabase.table("chat_history").insert(
+            {"session_id": session_id, "role": role, "content": content}
+        ).execute()
+    except Exception as e:
+        st.warning(f"Could not save message to DB: {e}")
 
 def clear_db_history(session_id):
-    supabase.table("chat_history").delete().eq("session_id", session_id).execute()
+    try:
+        supabase.table("chat_history").delete().eq("session_id", session_id).execute()
+    except Exception as e:
+        st.warning(f"Could not clear DB history: {e}")
 
 # 4. Sidebar: Chat Profile, Personality, Attachments & Clear DB
 with st.sidebar:
@@ -128,7 +141,6 @@ elif audio_prompt is not None:
 
 # 8. Build Full History & Stream Reply Using Active Client
 if user_triggered:
-    # Build conversation history from saved messages + current user turn
     full_contents = []
     for msg in st.session_state.messages:
         role = "user" if msg["role"] == "user" else "model"
@@ -137,7 +149,6 @@ if user_triggered:
         )
     full_contents.append(types.Content(role="user", parts=current_turn_parts))
 
-    # Save & show user message
     st.session_state.messages.append({"role": "user", "content": display_text})
     save_message_to_db(session_id, "user", display_text)
 
@@ -146,7 +157,6 @@ if user_triggered:
         if uploaded_file is not None and uploaded_file.type.startswith("image/"):
             st.image(uploaded_file, width=250)
 
-    # Stream reply directly from the active client
     with st.chat_message("assistant"):
         response_placeholder = st.empty()
         full_response = ""
