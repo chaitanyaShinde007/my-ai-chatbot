@@ -101,7 +101,7 @@ st.markdown(
 app_password = st.secrets.get("APP_PASSWORD", os.environ.get("APP_PASSWORD", "1234"))
 
 if not st.session_state.authenticated:
-    col1, col2, col3 = st.columns()
+    col1, col2, col3 = st.columns(3)
     with col2:
         st.markdown(
             """
@@ -126,7 +126,7 @@ if not st.session_state.authenticated:
 api_key = str(st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))).strip()
 raw_url = str(st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))).strip()
 supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))).strip()
-supabase_url = raw_url.split("/rest/v1").rstrip("/")
+supabase_url = raw_url.replace("/rest/v1","").rstrip("/")
 
 client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supabase_url, supabase_key)
