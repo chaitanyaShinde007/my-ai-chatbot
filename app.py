@@ -101,97 +101,29 @@ client = genai.Client(api_key=api_key)
 supabase: Client = create_client(supa_url, supa_key)
 
 # 2. Full End-to-End Obsidian & Neon Glass UI Styling
-st.markdown("""<style>
+CSS = """<style>
 @import url('https://googleapis.com');
 html, body, [class*="css"] {font-family: 'Inter', sans-serif;}
 #MainMenu, footer {visibility: hidden;}
 header {background: transparent !important;}
-.stApp {
-    background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 55%, #05070D 100%);
-}
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0B0F19 0%, #111827 100%);
-    border-right: 1px solid rgba(139, 92, 246, 0.2);
-}
-.login-box {
-    background: rgba(17, 24, 39, 0.78);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(139, 92, 246, 0.35);
-    border-radius: 24px;
-    padding: 2.4rem 2rem;
-    text-align: center;
-    box-shadow: 0 25px 50px -12px rgba(139, 92, 246, 0.22);
-    margin: 2.5rem 0 1.2rem 0;
-}
-.grad-text {
-    background: linear-gradient(90deg, #A78BFA, #38BDF8);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font-weight: 700;
-    margin: 0;
-}
-.top-nav {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: rgba(17, 24, 39, 0.7);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 16px;
-    padding: 0.85rem 1.25rem;
-    margin-bottom: 1.5rem;
-}
-.pill {
-    background: rgba(139, 92, 246, 0.18);
-    border: 1px solid rgba(139, 92, 246, 0.4);
-    color: #C4B5FD;
-    padding: 0.25rem 0.75rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-}
-[data-testid="stChatMessage"] {
-    background: rgba(17, 24, 39, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 18px;
-    padding: 1rem 1.2rem;
-    margin-bottom: 0.85rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-.sb-card {
-    background: linear-gradient(135deg, rgba(139,92,246,0.15), rgba(56,189,248,0.08));
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    border-radius: 14px;
-    padding: 0.9rem 1rem;
-    margin-bottom: 0.8rem;
-}
+.stApp {background: radial-gradient(ellipse at top, #1E1B4B 0%, #090D16 55%, #05070D 100%);}
+[data-testid="stSidebar"] {background: linear-gradient(180deg, #0B0F19 0%, #111827 100%); border-right: 1px solid rgba(139, 92, 246, 0.2);}
+.login-box {background: rgba(17, 24, 39, 0.78); backdrop-filter: blur(16px); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 24px; padding: 2.4rem 2rem; text-align: center; box-shadow: 0 25px 50px -12px rgba(139, 92, 246, 0.22); margin: 2.5rem 0 1.2rem 0;}
+.grad-text {background: linear-gradient(90deg, #A78BFA, #38BDF8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 700; margin: 0;}
+.top-nav {display: flex; justify-content: space-between; align-items: center; background: rgba(17, 24, 39, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem;}
+.pill {background: rgba(139, 92, 246, 0.18); border: 1px solid rgba(139, 92, 246, 0.4); color: #C4B5FD; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600;}
+[data-testid="stChatMessage"] {background: rgba(17, 24, 39, 0.72); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; padding: 1rem 1.2rem; margin-bottom: 0.85rem; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);}
+.sb-card {background: linear-gradient(135deg, rgba(139,92,246,0.15), rgba(56,189,248,0.08)); border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 14px; padding: 0.9rem 1rem; margin-bottom: 0.8rem;}
 .sb-label {font-size: 0.7rem; letter-spacing: 0.09em; text-transform: uppercase; color: #A78BFA; font-weight: 700; margin: 0.8rem 0 0.35rem 0;}
-.stButton > button {
-    width: 100%;
-    border-radius: 12px;
-    background: linear-gradient(90deg, #7C3AED, #2563EB);
-    color: white;
-    border: none;
-    font-weight: 600;
-    padding: 0.55rem 1rem;
-    transition: all 0.2s ease;
-}
-.stButton > button:hover {
-    box-shadow: 0 6px 22px rgba(124, 58, 237, 0.45);
-    transform: translateY(-1px);
-}
-</style>""", unsafe_allow_html=True)
+.stButton > button {width: 100%; border-radius: 12px; background: linear-gradient(90deg, #7C3AED, #2563EB); color: white; border: none; font-weight: 600; padding: 0.55rem 1rem;}
+</style>"""
+st.markdown(CSS, unsafe_allow_html=True)
 
 # 3. Redesigned Login Screen
 if not st.session_state.authenticated:
     _, mid, _ = st.columns([1, 2.2, 1])
     with mid:
-        st.markdown(
-            '<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div>'
-            '<h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1>'
-            '<p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="login-box"><div style="font-size:2.6rem;margin-bottom:0.3rem">⚡</div><h1 class="grad-text" style="font-size:2.1rem">Jarvis AI</h1><p style="color:#94A3B8;font-size:0.9rem;margin-top:0.35rem">Next-Gen Multimodal & Voice Assistant</p></div>', unsafe_allow_html=True)
         u_in = st.text_input("Username", placeholder="Enter your username (e.g., chaitanya)")
         p_in = st.text_input("Password", type="password", placeholder="Enter workspace access key")
         if st.button("Launch Workspace →"):
@@ -234,5 +166,11 @@ VOICES = {
 }
 
 with st.sidebar:
-    st.markdown(
-        f'<div class="sb-card"><div style="font-size:0.7rem;color:#94A3B8;letter-spacing:0.06em">WORKSPACE MEMBER</div>'
+    st.markdown(f'<div class="sb-card"><div style="font-size:0.7rem;color:#94A3B8">WORKSPACE MEMBER</div><div style="font-size:1.1rem;font-weight:700;color:#F8FAFC;margin-top:3px">👤 {user.capitalize()} <span style="font-size:0.75rem;color:#34D399;margin-left:6px">● Active</span></div></div>', unsafe_allow_html=True)
+    if st.button("🚪 Sign Out"):
+        st.session_state.authenticated = False
+        st.session_state.current_user = ""
+        st.session_state.messages = []
+        st.rerun()
+
+    st.markdown('<div class="sb-label">🧠 Assistant Persona</div>', unsafe_allow_html=True)
