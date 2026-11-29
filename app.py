@@ -1,7 +1,8 @@
+import asyncio
 import io
 import os
+import edge_tts
 import streamlit as st
-from gtts import gTTS
 from google import genai
 from google.genai import types
 from supabase import create_client, Client
