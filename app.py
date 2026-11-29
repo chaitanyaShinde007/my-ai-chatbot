@@ -299,10 +299,17 @@ if prompt:
                 response_placeholder.markdown(full_response)
 
                 if voice_reply and full_response.strip():
-                    tts = gTTS(text=full_response, lang="en")
-                    audio_fp = io.BytesIO()
-                    tts.write_to_fp(audio_fp)
-                    st.audio(audio_fp.getvalue(), format="audio/mp3", autoplay=True)
+                    async def generate_voice(text, voice):
+                        communicate = edge_tts.Communicate(text, voice)
+                        audio_bytes = b""
+                        async for chunk in communicate.stream():
+                            if chunk["type"] == "audio":
+                                audio_bytes += chunk["data"]
+                        return audio_bytes
+
+                    audio_data = asyncio.run(generate_voice(full_response, selected_voice))
+                    st.audio(audio_data, format="audio/mp3", autoplay=True)
+
 
                 st.session_state.messages.append({"role": "assistant", "content": full_response})
                 save_message_to_db(session_id, "assistant", full_response)
