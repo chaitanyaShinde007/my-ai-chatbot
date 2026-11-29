@@ -38,7 +38,8 @@ supabase_key = str(st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY",
 # Auto-clean SUPABASE_URL if '/rest/v1' or trailing slash was copied
 supabase_url = raw_url.split("/rest/v1")[0].rstrip("/")
 
-client = genai.Client(vertexai=api_key.startswith("AQ."), api_key=api_key)
+client = genai.Client(api_key=api_key)
+
 
 supabase: Client = create_client(supabase_url, supabase_key)
 
