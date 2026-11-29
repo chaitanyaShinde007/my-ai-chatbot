@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 from supabase import create_client, Client
 
+# Top-level Voice Helper (No deep nesting!)
 async def generate_voice(text, voice):
     communicate = edge_tts.Communicate(text, voice)
     audio_bytes = b""
@@ -23,7 +24,7 @@ if "authenticated" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# 2. Custom CSS Styling (Login Card, Chat Bubbles & Clean UI)
+# 2. Custom CSS Styling
 st.markdown(
     """
     <style>
@@ -300,10 +301,3 @@ if prompt:
 
                 for chunk in response_stream:
                     if chunk.text:
-                        full_response += chunk.text
-                        response_placeholder.markdown(full_response + "▌")
-
-                response_placeholder.markdown(full_response)
-
-                if voice_reply and full_response.strip():
-                    async def generate_voice(text, voice):
